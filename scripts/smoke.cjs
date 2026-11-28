@@ -28,10 +28,10 @@ app.on('browser-window-created',(_event,win)=>{
         await win.webContents.executeJavaScript('search()');
         if(!await win.webContents.executeJavaScript('Boolean(raw && reports.length)'))throw Error(await win.webContents.executeJavaScript('document.getElementById("status").textContent'));
       }else{
-        const data={stock:{code:'600519',secu:'600519.SH'},fetchedAt:new Date().toISOString(),warnings:[],b:[],i:[],c:[]};
+        const data={stock:{code:'600519',secu:'600519.SH'},fetchedAt:new Date().toISOString(),warnings:[],b:[],i:[],c:[],governance:{capital:{available:true,listedAt:'2003-08-22',dividendCount:12,dividendTotal:40e8,financingCount:3,financingTotal:20e8,ratio:2,breakdown:{ipoCount:1,ipoTotal:5e8,seoCount:2,seoTotal:15e8,allotmentCount:0,allotmentTotal:0,cbCount:0,cbTotal:0},events:[{date:'2020-12-16',type:'增发 / 定增',amount:10e8,price:12.31,note:'非公开发行'}],recentDividends:[{reportDate:'2025-12-31',exDate:'2026-06-29',plan:'10派2.75元',amount:6.7e8}]},notices:{available:true,scannedCount:30,dateRange:{from:'2026-06-01',to:'2026-11-28'},groups:{financeCompany:[{date:'2026-08-27',title:'关于2026年半年度财务公司风险持续评估报告的公告',artCode:'AN202608261828492618'}],spinoff:[],refinancing:[],relatedParty:[],pledge:[]}}}};
         for(const date of ['2026-09-30','2025-12-31','2024-12-31','2023-12-31']){
-          data.b.push({REPORT_DATE:date,SECURITY_NAME_ABBR:'自动化测试数据',TOTAL_EQUITY:100e8,MINORITY_EQUITY:10e8,ACCOUNTS_RECE:5e8,INVENTORY:20e8,MONETARYFUNDS:60e8,SHORT_LOAN:10e8,NONCURRENT_LIAB_1YEAR:10e8,TOTAL_ASSETS:150e8,TOTAL_LIABILITIES:50e8});
-          data.i.push({REPORT_DATE:date,NETPROFIT:20e8,MINORITY_NETPROFIT:4e8,PARENT_NETPROFIT:16e8,OPERATE_INCOME:80e8});
+          data.b.push({REPORT_DATE:date,SECURITY_NAME_ABBR:'自动化测试数据',TOTAL_EQUITY:100e8,MINORITY_EQUITY:10e8,ACCOUNTS_RECE:5e8,INVENTORY:20e8,MONETARYFUNDS:60e8,SHORT_LOAN:10e8,NONCURRENT_LIAB_1YEAR:10e8,LONG_LOAN:2e8,PREPAYMENT:2e8,TOTAL_OTHER_RECE:1e8,TOTAL_ASSETS:150e8,TOTAL_LIABILITIES:50e8});
+          data.i.push({REPORT_DATE:date,NETPROFIT:20e8,MINORITY_NETPROFIT:4e8,PARENT_NETPROFIT:16e8,DEDUCT_PARENT_NETPROFIT:15e8,OPERATE_INCOME:80e8,FE_INTEREST_INCOME:1.2e8,FE_INTEREST_EXPENSE:0.4e8});
           data.c.push({REPORT_DATE:date,NETCASH_OPERATE:15e8});
         }
         await win.webContents.executeJavaScript(`showData(${JSON.stringify(data)})`);
@@ -155,10 +155,14 @@ app.on('browser-window-created',(_event,win)=>{
         await win.webContents.executeJavaScript('document.getElementById("monitor-toggle").onclick()');
         if(await win.webContents.executeJavaScript('Boolean(document.querySelector(".price-alert"))'))throw Error('关闭监控未清除提示');
       }
-      for(const tab of ['overview','minority','cash','working','debt','about']){
+      for(const tab of ['overview','minority','cash','working','debt','capital','about']){
         const length=await win.webContents.executeJavaScript(`switchTab('${tab}');document.getElementById('panel-${tab}').innerText.length`);
         if(length<80)throw Error('模块未渲染：'+tab);
         if(tab!=='about'&&!await win.webContents.executeJavaScript(`Boolean(document.querySelector('#panel-${tab} svg'))`))throw Error('缺少图表：'+tab);
+      }
+      if(!process.argv.includes('--live')){
+        await win.webContents.executeJavaScript('(async()=>{switchTab("capital");await document.querySelector("[data-open-notice]").onclick();})()');
+        if(openedQuote!=='https://data.eastmoney.com/notices/detail/600100/AN202608261828492618.html')throw Error('公告原文跳转地址错误：'+openedQuote);
       }
       await win.webContents.executeJavaScript("selectedPeriod=latest.date;renderAll();switchTab('overview')");
       const overview=await win.webContents.executeJavaScript('document.getElementById("overview-view").innerText');
@@ -224,7 +228,7 @@ app.on('browser-window-created',(_event,win)=>{
 
 
       }
-      console.log('PASS: 自选卡片与拖动、目标价表格保存、监控开关与买卖提示、查询与导出、六个页签');app.exit(0);
+      console.log('PASS: 自选卡片与拖动、目标价表格保存、监控开关与买卖提示、查询与导出、七个页签与公告跳转');app.exit(0);
     }catch(error){console.error(error,errors.join('\n'));app.exit(1)}
   });
 });

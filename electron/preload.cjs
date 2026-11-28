@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('finscope', {
   },
   analyze: code => ipcRenderer.invoke('reports:load', code),
   openQuote: code => ipcRenderer.invoke('reports:openQuote', code),
+  openNotice: (code, artCode) => ipcRenderer.invoke('reports:openNotice', code, artCode),
   history: () => ipcRenderer.invoke('reports:history'),
   removeHistory: code => ipcRenderer.invoke('reports:remove', code),
   moveHistory: (code, target, after) => ipcRenderer.invoke('reports:move', code, target, after),

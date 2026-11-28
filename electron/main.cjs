@@ -6,6 +6,7 @@ const {pathToFileURL} = require('node:url');
 const {loadReports, stockCode} = require('./data.cjs');
 const {createHistoryStore} = require('./history.cjs');
 const {loadMarket} = require('./market.cjs');
+const {loadGovernance, noticeUrl} = require('./governance.cjs');
 const {createPriceMonitor}=require('./price-monitor.cjs');
 const {createDailyAlerts}=require('./daily-alerts.cjs');
 const {createAlertToasts}=require('./alert-toasts.cjs');
@@ -40,11 +41,13 @@ function registerHandlers() {
   ipcMain.handle('monitor:toggle',(event,value)=>{trusted(event);return priceMonitor.setEnabled(value);});
   ipcMain.handle('reports:load', async (event, code) => {
     trusted(event);
-    const [reports,market]=await Promise.allSettled([loadReports(code,net.fetch),loadMarket(code,fetch,net.fetch)]);
+    const [reports,market,governance]=await Promise.allSettled([loadReports(code,net.fetch),loadMarket(code,fetch,net.fetch),loadGovernance(code,net.fetch)]);
     if(reports.status==='rejected')throw reports.reason;
     const data=reports.value;
     data.market=market.status==='fulfilled'?market.value:null;
     data.marketError=market.status==='rejected'?'行情与基本信息暂时获取失败，请重新查询。':null;
+    data.governance=governance.status==='fulfilled'?governance.value:null;
+    data.governanceError=governance.status==='rejected'?'分红融资与公告线索暂时获取失败，核心财报分析不受影响。':null;
     try {
       await history.record(data);
     } catch { data.warnings.push('本次查询成功，但自选名单保存失败。'); }
@@ -58,6 +61,10 @@ function registerHandlers() {
     trusted(event);
     const stock=stockCode(code),exchange=stock.secu.split('.')[1].toLowerCase();
     await shell.openExternal(`https://quote.eastmoney.com/${exchange}${stock.code}.html`);
+  });
+  ipcMain.handle('reports:openNotice',async(event,code,artCode)=>{
+    trusted(event);
+    await shell.openExternal(noticeUrl(code,artCode));
   });
   ipcMain.handle('reports:remove', async(event, code) => {trusted(event);await history.remove(code);await priceMonitor.remove(stockCode(code).code);});
   ipcMain.handle('reports:move', (event, code, target, after) => {trusted(event);return history.move(code,target,after);});

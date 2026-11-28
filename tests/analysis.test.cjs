@@ -74,3 +74,92 @@ test('最新三年年报与当年季报单列，修订报表取最新公告',()=
   assert.equal(result.latest,'2026-09-30');
   assert.equal(run("buildMap([{REPORT_DATE:'2025-12-31',NOTICE_DATE:'2026-01-01',v:1},{REPORT_DATE:'2025-12-31',NOTICE_DATE:'2026-02-01',v:2}]).get('2025-12-31').v"),2);
 });
+test('存贷双高、息差倒挂、广义应收与疑问句式疑点清单正确生成且不含乘号',()=>{
+  const out=JSON.parse(run(`
+    const views={'overview-view':{},'working-view':{},'debt-view':{},'capital-view':{},'cash-view':{}};
+    globalThis.document={getElementById:id=>views[id]};
+    raw={
+      financial:false,
+      b:[
+        {REPORT_DATE:'2026-09-30',TOTAL_ASSETS:838e8,TOTAL_EQUITY:404e8,MINORITY_EQUITY:35e8,MONETARYFUNDS:132e8,SHORT_LOAN:123e8,NONCURRENT_LIAB_1YEAR:15e8,LONG_LOAN:41e8,ACCOUNTS_RECE:239e8,NOTE_RECE:33e8,FINANCE_RECE:2e8,CONTRACT_ASSET:20e8,INVENTORY:122e8,PREPAYMENT:35e8,PREPAYMENT_YOY:55,TOTAL_OTHER_RECE:8e8},
+        {REPORT_DATE:'2025-12-31',TOTAL_ASSETS:723e8,TOTAL_EQUITY:333e8,MINORITY_EQUITY:25e8,MONETARYFUNDS:133e8,SHORT_LOAN:95e8,NONCURRENT_LIAB_1YEAR:27e8,LONG_LOAN:27e8,ACCOUNTS_RECE:173e8,INVENTORY:95e8,PREPAYMENT:25e8}
+      ],
+      i:[
+        {REPORT_DATE:'2026-09-30',OPERATE_INCOME:643e8,OPERATE_INCOME_YOY:29,NETPROFIT:64e8,PARENT_NETPROFIT:61e8,DEDUCT_PARENT_NETPROFIT:60e8,MINORITY_INTEREST:2.3e8,FE_INTEREST_INCOME:1.0e8,FE_INTEREST_EXPENSE:2.2e8,FINANCE_EXPENSE:4.5e8},
+        {REPORT_DATE:'2025-12-31',OPERATE_INCOME:600e8,NETPROFIT:28e8,PARENT_NETPROFIT:26e8,MINORITY_INTEREST:2e8}
+      ],
+      c:[
+        {REPORT_DATE:'2026-09-30',NETCASH_OPERATE:8.4e8},
+        {REPORT_DATE:'2025-12-31',NETCASH_OPERATE:30e8}
+      ],
+      governance:{
+        capital:{available:true,listedAt:'2003-08-22',dividendCount:24,dividendTotal:33e8,financingCount:8,financingTotal:128e8,ratio:33/128,breakdown:{ipoCount:1,ipoTotal:4e8,seoCount:6,seoTotal:107e8,allotmentCount:0,allotmentTotal:0,cbCount:1,cbTotal:17e8},events:[{date:'2020-12-16',type:'增发 / 定增',amount:50e8,price:12.31,note:'非公开发行'}],recentDividends:[{reportDate:'2025-12-31',exDate:'2026-06-29',plan:'10派2.75元',amount:6.7e8}]},
+        notices:{available:true,scannedCount:100,dateRange:{from:'2026-01-01',to:'2026-11-28'},groups:{financeCompany:[{date:'2026-08-27',title:'亨通财务有限公司风险持续评估报告',artCode:'AN202608261828492618'}],spinoff:[{date:'2026-07-21',title:'关于分拆所属子公司至科创板上市进展公告',artCode:'AN202607201827147230'}],refinancing:[],relatedParty:[],pledge:[]}}
+      }
+    };
+    merge();overview();cashPage();workingPage();debtPage();capitalPage();
+    const dd=debtDetail(currently()),wx=workingExtra(currently()),qs=diagnosticQuestions(currently());
+    JSON.stringify({twinHigh:dd.twinHigh,rateInverted:dd.rateInverted,interestDebt:dd.interestDebt,broadAr:wx.broadAr,interimArAlert:wx.interimArAlert,prepayAlert:wx.prepayAlert,qCount:qs.length,overview:views['overview-view'].innerHTML,debt:views['debt-view'].innerHTML,working:views['working-view'].innerHTML,capital:views['capital-view'].innerHTML})
+  `));
+  assert.equal(out.twinHigh,true);
+  assert.equal(out.rateInverted,true);
+  assert.equal(out.interestDebt,179e8);
+  assert.equal(out.broadAr,294e8);
+  assert.equal(out.interimArAlert,true);
+  assert.equal(out.prepayAlert,true);
+  assert.ok(out.qCount>=6);
+  assert.doesNotMatch(out.overview,/×/);
+  assert.match(out.overview,/待核查疑点清单/);
+  assert.match(out.overview,/有息负债/);
+  assert.match(out.overview,/分拆上市/);
+  assert.match(out.debt,/存贷双高/);
+  assert.match(out.debt,/存贷息差倒挂/);
+  assert.match(out.working,/广义应收合计/);
+  assert.match(out.working,/294\.00亿/);
+  assert.match(out.capital,/派现募资对比/);
+  assert.match(out.capital,/亨通财务有限公司风险持续评估报告/);
+  assert.match(out.capital,/<svg /);
+});
+test('无短债与无少数股东识别、自由现金流/收现比/毛利率/商誉/在建工程与整洁图表刻度准确',()=>{
+  const res=JSON.parse(run(`
+    const views={'overview-view':{},'cash-view':{},'working-view':{},'debt-view':{},'minority-view':{}};
+    globalThis.document={getElementById:id=>views[id]};
+    raw={
+      financial:false,
+      b:[
+        {REPORT_DATE:'2026-09-30',TOTAL_ASSETS:1000e8,TOTAL_LIABILITIES:200e8,TOTAL_EQUITY:800e8,TOTAL_PARENT_EQUITY:800e8,MINORITY_EQUITY:0,MONETARYFUNDS:300e8,TRADE_FINASSET_NOTFVTPL:50e8,SHORT_LOAN:null,NONCURRENT_LIAB_1YEAR:null,ACCOUNTS_RECE:20e8,INVENTORY:30e8,GOODWILL:260e8,CIP:160e8,FIXED_ASSET:200e8},
+        {REPORT_DATE:'2025-12-31',TOTAL_ASSETS:900e8,TOTAL_LIABILITIES:180e8,TOTAL_EQUITY:720e8,TOTAL_PARENT_EQUITY:720e8,MINORITY_EQUITY:0,MONETARYFUNDS:260e8,SHORT_LOAN:null,NONCURRENT_LIAB_1YEAR:null,ACCOUNTS_RECE:18e8,INVENTORY:28e8}
+      ],
+      i:[
+        {REPORT_DATE:'2026-09-30',OPERATE_INCOME:400e8,OPERATE_COST:240e8,NETPROFIT:100e8,PARENT_NETPROFIT:100e8,DEDUCT_PARENT_NETPROFIT:45e8,MINORITY_INTEREST:0},
+        {REPORT_DATE:'2025-12-31',OPERATE_INCOME:380e8,OPERATE_COST:228e8,NETPROFIT:90e8,PARENT_NETPROFIT:90e8,DEDUCT_PARENT_NETPROFIT:85e8,MINORITY_INTEREST:0}
+      ],
+      c:[
+        {REPORT_DATE:'2026-09-30',NETCASH_OPERATE:120e8,SALES_SERVICES:300e8,CONSTRUCT_LONG_ASSET:30e8},
+        {REPORT_DATE:'2025-12-31',NETCASH_OPERATE:110e8,SALES_SERVICES:390e8,CONSTRUCT_LONG_ASSET:20e8}
+      ]
+    };
+    merge();overview();minorityPage();cashPage();workingPage();debtPage();
+    const d=debt(currently()),cq=cashQuality(currently()),aq=assetQuality(currently()),scale=niceScale(0,30.6,4);
+    JSON.stringify({zeroDebt:d.zeroDebt,fcf:cq.fcf,salesCashRatio:cq.salesCashRatio,grossMargin:cq.grossMargin,deductAlert:cq.deductAlert,goodwillLevel:aq.goodwillLevel,cipAlert:aq.cipAlert,broadCash:aq.broadCash,ticks:scale.ticks,overview:views['overview-view'].innerHTML,debt:views['debt-view'].innerHTML,working:views['working-view'].innerHTML,cash:views['cash-view'].innerHTML})
+  `));
+  assert.equal(res.zeroDebt,true);
+  assert.equal(res.fcf,90e8);
+  assert.equal(res.salesCashRatio,0.75);
+  assert.equal(res.grossMargin,0.4);
+  assert.equal(res.deductAlert,true);
+  assert.equal(res.goodwillLevel,'bad');
+  assert.equal(res.cipAlert,true);
+  assert.equal(res.broadCash,350e8);
+  assert.ok(res.ticks.every(t=>Number.isInteger(t)));
+  assert.match(res.overview,/无短债/);
+  assert.match(res.overview,/无少数股东/);
+  assert.match(res.overview,/商誉/);
+  assert.match(res.overview,/在建工程/);
+  assert.match(res.overview,/非经常性损益/);
+  assert.match(res.overview,/收到的现金/);
+  assert.doesNotMatch(res.overview,/×/);
+  assert.match(res.debt,/广义类现金/);
+  assert.match(res.working,/资产潜亏排查/);
+  assert.match(res.cash,/自由现金流/);
+});

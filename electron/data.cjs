@@ -41,12 +41,22 @@ async function loadReports(input, request = fetch) {
   if (!selected.length) throw new Error('没有可用的报告期');
   const code = stock.secu.split('.')[1] + stock.code;
   const base = 'https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/';
-  const page = await request(`${base}Index?type=web&code=${code}`, {cache:'no-store', signal: AbortSignal.timeout(15000), redirect:'error'});
-  if (!page.ok) throw new Error(`公司报表类型识别失败：HTTP ${page.status}`);
+  const retry = async fn => {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { return await fn(); } catch (error) { lastError = error; }
+    }
+    throw lastError;
+  };
+  const page = await retry(async () => {
+    const res = await request(`${base}Index?type=web&code=${code}`, {cache:'no-store', signal: AbortSignal.timeout(15000), redirect:'error'});
+    if (!res.ok) throw new Error(`公司报表类型识别失败：HTTP ${res.status}`);
+    return res;
+  });
   const html = await page.text();
   const companyType = html.match(/id="hidctype"[^>]*value="([1-4])"/)?.[1];
   if (!companyType) throw new Error('无法识别公司报表类型，数据服务页面可能已调整');
-  const full = async endpoint => {
+  const full = endpoint => retry(async () => {
     const params = new URLSearchParams({companyType, reportDateType:'0', reportType:'1', dates:selected.join(','), code});
     const response = await request(`${base}${endpoint}?${params}`, {cache:'no-store', signal:AbortSignal.timeout(20000), redirect:'error'});
     if (!response.ok) throw new Error(`完整报表请求失败：HTTP ${response.status}`);
@@ -54,7 +64,7 @@ async function loadReports(input, request = fetch) {
     if (!Array.isArray(body.data) || !body.data.length) throw new Error('完整报表暂无数据');
     if (body.data.some(row => row.SECURITY_CODE !== stock.code)) throw new Error('完整报表返回公司不匹配');
     return body.data;
-  };
+  });
   const results = await Promise.allSettled(['zcfzbAjaxNew','lrbAjaxNew','xjllbAjaxNew'].map(full));
   if (results[0].status === 'rejected') throw results[0].reason;
   if (results[1].status === 'rejected') throw results[1].reason;
